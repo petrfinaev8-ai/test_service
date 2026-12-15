@@ -193,12 +193,13 @@ function renderAdmin(s, full) {
   }
   return `<div class="admin"><h2>Админ</h2>
     <button class="btn" id="openStage" ${full || s.draw ? "" : "disabled"}>
-      ${s.draw ? "Показать розыгрыш ещё раз" : full ? "Открыть экран розыгрыша" : `Розыгрыш откроется при ${s.total}/${s.total}`}</button>
+      ${s.draw ? "Показать розыгрыш ещё раз" : full ? "Открыть экран розыгрыша" : `Осталось ${s.total - s.takenCount} ${plural(s.total - s.takenCount, "номер", "номера", "номеров")} до розыгрыша`}</button>
     ${devUser ? `<div class="row"><button class="btn ghost" id="devFill">DEV: занять все, кроме 1</button>
                  <button class="btn ghost" id="devFillAll">DEV: занять все</button></div>` : ""}
     ${rows ? `<table>${rows}</table>` : `<p class="sub" style="margin:10px 0 0">Пока никто не записался.</p>`}</div>`;
 }
 
+const plural = (n, one, few, many) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
 const shortName = (n) => { const p = String(n).split(" "); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : n; };
 
 function onCell(n) {
