@@ -154,7 +154,7 @@ function render() {
   if (s.mine.length) {
     html += `<div class="mine-box">${s.mine.length > 1 ? "Ваши номера" : "Ваш номер"}: <b>${s.mine.map(n => "№ " + n).join(", ")}</b><br>
              <span style="color:var(--hint)">${s.mine.length > 1 ? "Они закреплены" : "Он закреплён"} за вами, другие занять не могут.</span>
-             ${s.draw ? "" : `<div class="pay">К оплате: ${s.mine.length} × ${rub(PRICE)} = <b>${rub(s.mine.length * PRICE)}</b></div>`}</div>`;
+             ${s.draw ? "" : payBox(s)}</div>`;
   }
   html += `<div class="progress">Занято <b>${s.takenCount}</b> из ${s.total}
            ${full ? "— все номера разобраны, ждём розыгрыш" : `— розыгрыш начнётся, когда займут все`}
@@ -184,11 +184,21 @@ function render() {
   updateMainButton(canBook);
 }
 
+function payBox(s) {
+  const unpaid = s.mine.filter(n => !s.taken[n]?.paid);
+  const list = s.mine.map(n => `№ ${n} — ${s.taken[n]?.paid ? "✅ оплачен" : "⏳ ждём оплату"}`).join("<br>");
+  const total = unpaid.length
+    ? `К оплате: ${unpaid.length} × ${rub(PRICE)} = <b>${rub(unpaid.length * PRICE)}</b>`
+    : `<b>✅ Всё оплачено, спасибо!</b>`;
+  return `<div class="pay">${list}<div style="margin-top:6px">${total}</div></div>`;
+}
+
 function renderAdmin(s, full) {
-  let rows = "";
+  let rows = "", paid = 0;
   for (let n = 1; n <= s.total; n++) {
     const t = s.taken[n]; if (!t) continue;
-    rows += `<tr><td>${n}</td><td>${esc(t.name)}${t.username ? ` <span style="color:var(--hint)">@${esc(t.username)}</span>` : ""}</td>
+    if (t.paid) paid++;
+    rows += `<tr><td>${n}</td><td>${t.paid ? "✅" : "⏳"} ${esc(t.name)}${t.username ? ` <span style="color:var(--hint)">@${esc(t.username)}</span>` : ""}</td>
              <td style="text-align:right">${s.draw ? "" : `<button class="x" data-release="${n}">освободить</button>`}</td></tr>`;
   }
   return `<div class="admin"><h2>Админ</h2>
@@ -196,7 +206,7 @@ function renderAdmin(s, full) {
       ${s.draw ? "Показать розыгрыш ещё раз" : full ? "Открыть экран розыгрыша" : `Осталось ${s.total - s.takenCount} ${plural(s.total - s.takenCount, "номер", "номера", "номеров")} до розыгрыша`}</button>
     ${devUser ? `<div class="row"><button class="btn ghost" id="devFill">DEV: занять все, кроме 1</button>
                  <button class="btn ghost" id="devFillAll">DEV: занять все</button></div>` : ""}
-    ${rows ? `<table>${rows}</table>` : `<p class="sub" style="margin:10px 0 0">Пока никто не записался.</p>`}</div>`;
+    ${rows ? `<p class="sub" style="margin:10px 0 0">Оплачено ${paid} из ${s.takenCount} · отметки ставятся в таблице, столбец «Оплачено»</p><table>${rows}</table>` : `<p class="sub" style="margin:10px 0 0">Пока никто не записался.</p>`}</div>`;
 }
 
 const plural = (n, one, few, many) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
