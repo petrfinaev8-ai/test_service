@@ -28,6 +28,10 @@
   .mine-box { background: color-mix(in srgb, var(--mine) 18%, transparent); border: 1px solid var(--mine);
               border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
   .mine-box b { font-size: 20px; }
+  .price { background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid var(--accent);
+           border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
+  .pay { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--mine) 40%, transparent); }
+  .pay b { font-size: 16px; }
   .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
   .cell { aspect-ratio: 1; border: 0; border-radius: 8px; font: 600 14px/1 inherit; font-family: inherit;
           background: var(--bg2); color: var(--text); cursor: pointer; padding: 0; }
@@ -109,6 +113,8 @@ let state = null, selected = null, busy = false, spinning = false;
 if (tg) { tg.ready(); tg.expand(); }
 
 // Адрес веб-приложения Apps Script (…/exec)
+const PRICE = 10000;   // цена одного номерка, ₽
+const rub = (n) => n.toLocaleString("ru-RU") + " ₽";
 const API_URL = "https://script.google.com/macros/s/AKfycbwebzIHcTi4uCgZMwRQjVa1JECkmkd09arUGp5g6YTtPyFTQR8mEx_PiUmYBjZsLw4_ig/exec";
 
 async function api(action, body = {}) {
@@ -138,15 +144,17 @@ function render() {
   const s = state, full = s.takenCount >= s.total;
   const canBook = !s.draw && s.mine.length < s.maxPerUser;
   let html = `<h1>🏍 Розыгрыш мотоцикла</h1>
-    <p class="sub">Выберите свободный номерок от 1 до ${s.total}. ${s.maxPerUser === 1 ? "Один номер на человека." : `До ${s.maxPerUser} номеров на человека.`}</p>`;
+    <p class="sub">Выберите свободный номерок от 1 до ${s.total}. ${s.maxPerUser === 1 ? "Один номер на человека." : `До ${s.maxPerUser} номеров на человека.`}</p>
+    <div class="price">💰 Цена одного номерка — <b>${rub(PRICE)}</b></div>`;
 
   if (s.draw) {
     html += `<div class="banner">Победитель — номер <b>№ ${s.draw.number}</b>${esc(s.isAdmin ? s.draw.name : shortName(s.draw.name))}
              ${s.mine.includes(s.draw.number) ? "<div style='margin-top:6px;font-weight:700'>🎉 Это вы!</div>" : ""}</div>`;
   }
   if (s.mine.length) {
-    html += `<div class="mine-box">Ваш номер: <b>${s.mine.map(n => "№ " + n).join(", ")}</b><br>
-             <span style="color:var(--hint)">Он закреплён за вами, другие его занять не могут.</span></div>`;
+    html += `<div class="mine-box">${s.mine.length > 1 ? "Ваши номера" : "Ваш номер"}: <b>${s.mine.map(n => "№ " + n).join(", ")}</b><br>
+             <span style="color:var(--hint)">${s.mine.length > 1 ? "Они закреплены" : "Он закреплён"} за вами, другие занять не могут.</span>
+             ${s.draw ? "" : `<div class="pay">К оплате: ${s.mine.length} × ${rub(PRICE)} = <b>${rub(s.mine.length * PRICE)}</b></div>`}</div>`;
   }
   html += `<div class="progress">Занято <b>${s.takenCount}</b> из ${s.total}
            ${full ? "— все номера разобраны, ждём розыгрыш" : `— розыгрыш начнётся, когда займут все`}
@@ -197,14 +205,14 @@ function onCell(n) {
   if (!state || state.draw) return;
   const t = state.taken[n];
   if (t) { toast(t.mine ? "Это ваш номер" : "Этот номер уже занят"); return; }
-  if (state.mine.length >= state.maxPerUser) { toast("У вас уже есть номер"); return; }
+  if (state.mine.length >= state.maxPerUser) { toast(state.maxPerUser === 1 ? "У вас уже есть номер" : `Можно занять не больше ${state.maxPerUser} номеров`); return; }
   selected = selected === n ? null : n;
   tg?.HapticFeedback?.selectionChanged?.();
   render();
 }
 
 function updateMainButton(canBook) {
-  const label = selected ? `Забронировать № ${selected}` : "Выберите номер";
+  const label = selected ? `Забронировать № ${selected} — ${rub(PRICE)}` : "Выберите номер";
   if (tg?.MainButton && tg.initData) {
     tg.MainButton.offClick(confirmBooking);
     if (canBook) {
@@ -228,13 +236,13 @@ function confirmBooking() {
   if (!selected || busy) return;
   const n = selected;
   const go = (ok) => ok && doBook(n);
-  const text = `Забронировать номер ${n}? Изменить его потом будет нельзя.`;
+  const text = `Забронировать номер ${n}? Цена номерка — ${rub(PRICE)}. Изменить номер потом будет нельзя.`;
   if (tg?.showConfirm && tg.initData) tg.showConfirm(text, go); else go(confirm(text));
 }
 
 async function doBook(n) {
   busy = true; tg?.MainButton?.showProgress?.();
-  try { state = await api("book", { number: n }); selected = null; haptic("success"); toast(`Номер ${n} ваш!`); }
+  try { state = await api("book", { number: n }); selected = null; haptic("success"); toast(`Номер ${n} ваш! Не забудьте оплатить ${rub(PRICE)}`); }
   catch (e) { haptic("error"); toast(e.message); selected = null; await load(); }
   finally { busy = false; tg?.MainButton?.hideProgress?.(); render(); }
 }
