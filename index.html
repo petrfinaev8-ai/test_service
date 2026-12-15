@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Розыгрыш мотоцикла</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #111214);
+    --bg2: var(--tg-theme-secondary-bg-color, #1c1d21);
+    --text: var(--tg-theme-text-color, #f2f2f2);
+    --hint: var(--tg-theme-hint-color, #8b8d93);
+    --accent: var(--tg-theme-button-color, #ff6a00);
+    --accent-text: var(--tg-theme-button-text-color, #fff);
+    --mine: #2fbf71;
+    --danger: #e5484d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 14px 96px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--hint); margin: 0 0 14px; }
+  .progress { background: var(--bg2); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .bar { height: 8px; background: rgba(127,127,127,.25); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .mine-box { background: color-mix(in srgb, var(--mine) 18%, transparent); border: 1px solid var(--mine);
+              border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .mine-box b { font-size: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+  .cell { aspect-ratio: 1; border: 0; border-radius: 8px; font: 600 14px/1 inherit; font-family: inherit;
+          background: var(--bg2); color: var(--text); cursor: pointer; padding: 0; }
+  .cell.taken { background: rgba(127,127,127,.18); color: var(--hint); cursor: default; text-decoration: line-through; }
+  .cell.mine { background: var(--mine); color: #fff; text-decoration: none; }
+  .cell.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .cell.win { background: gold; color: #000; text-decoration: none; }
+  .legend { display: flex; gap: 14px; color: var(--hint); font-size: 13px; margin: 10px 0 0; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+                         margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font: 600 16px inherit;
+         font-family: inherit; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { background: var(--bg2); color: var(--text); }
+  .sticky { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+            background: var(--bg); box-shadow: 0 -6px 18px rgba(0,0,0,.15); }
+  .sticky .inner { max-width: 520px; margin: 0 auto; }
+  .admin { margin-top: 22px; background: var(--bg2); border-radius: 12px; padding: 14px; }
+  .admin h2 { font-size: 17px; margin: 0 0 10px; }
+  .admin table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  .admin td { padding: 5px 4px; border-top: 1px solid rgba(127,127,127,.2); }
+  .admin td:first-child { font-weight: 700; width: 34px; }
+  .admin .x { color: var(--danger); background: none; border: 0; cursor: pointer; font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: #000c; color: #fff;
+           padding: 10px 16px; border-radius: 10px; z-index: 50; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  .banner { background: linear-gradient(135deg, #ffcf33, #ff8a00); color: #000; border-radius: 14px;
+            padding: 16px; margin-bottom: 14px; text-align: center; }
+  .banner b { font-size: 26px; display: block; }
+
+  /* ---------- сцена розыгрыша ---------- */
+  #stage { position: fixed; inset: 0; z-index: 40; background: radial-gradient(circle at 50% 35%, #2a1600, #050505 70%);
+           color: #fff; display: none; flex-direction: column; align-items: center; justify-content: center;
+           padding: 24px; text-align: center; overflow: hidden; }
+  #stage.on { display: flex; }
+  #stage .title { font-size: 14px; letter-spacing: .25em; text-transform: uppercase; color: #ffb35c; }
+  #stage .count { color: #aaa; margin-top: 6px; }
+  .reel-wrap { position: relative; width: min(78vw, 340px); height: 270px; margin: 26px 0; overflow: hidden;
+               border-radius: 22px; background: #0d0d0d; box-shadow: inset 0 0 0 2px #ff8a00, 0 0 60px #ff6a0055;
+               mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); }
+  .reel-wrap::after { content: ""; position: absolute; left: 0; right: 0; top: 90px; height: 90px;
+                      border-top: 2px solid #ff8a00aa; border-bottom: 2px solid #ff8a00aa; pointer-events: none; }
+  .reel { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .reel div { height: 90px; display: flex; align-items: center; justify-content: center;
+              font: 800 72px/1 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .reel-wrap, .winner, #stage .title, #stage .count { position: relative; z-index: 2; }
+  .confetti { z-index: 1; }
+  .winner { min-height: 96px; opacity: 0; transform: scale(.8); transition: all .5s cubic-bezier(.2,1.4,.4,1); }
+  .winner.on { opacity: 1; transform: none; }
+  .winner .num { font-size: 20px; color: #ffcf33; }
+  .winner .name { font-size: 30px; font-weight: 800; margin-top: 4px; }
+  .winner .uname { color: #aaa; }
+  #stage .btn { max-width: 340px; }
+  #stage .close { position: absolute; top: 14px; right: 16px; background: none; border: 0; color: #777; font-size: 26px; cursor: pointer; }
+  .confetti { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<main id="app"><p class="sub">Загрузка…</p></main>
+<div class="toast" id="toast"></div>
+
+<section id="stage">
+  <button class="close" id="stageClose" aria-label="Закрыть">×</button>
+  <div class="title">Розыгрыш мотоцикла</div>
+  <div class="count" id="stageCount"></div>
+  <div class="reel-wrap"><div class="reel" id="reel"><div>?</div></div></div>
+  <div class="winner" id="winner"></div>
+  <button class="btn" id="spinBtn">Крутить</button>
+</section>
+
+<script>
+const tg = window.Telegram?.WebApp;
+const params = new URLSearchParams(location.search);
+const devUser = null;
+let state = null, selected = null, busy = false, spinning = false;
+
+if (tg) { tg.ready(); tg.expand(); }
+
+// Адрес веб-приложения Apps Script (…/exec)
+const API_URL = "https://script.google.com/macros/s/AKfycbwebzIHcTi4uCgZMwRQjVa1JECkmkd09arUGp5g6YTtPyFTQR8mEx_PiUmYBjZsLw4_ig/exec";
+
+async function api(action, body = {}) {
+  if (!tg?.initData) throw new Error("Откройте приложение из Telegram");
+  // text/plain — «простой» запрос без preflight, Apps Script так принимает кросс-доменно
+  const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action, initData: tg.initData, ...body }) });
+  const data = await res.json().catch(() => ({ ok: false, error: "Сервер не ответил" }));
+  if (!data.ok) throw new Error(data.error || "Ошибка сервера");
+  return data.state;
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600);
+}
+const haptic = (type) => tg?.HapticFeedback?.notificationOccurred?.(type);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+async function load() {
+  try { state = await api("state"); render(); }
+  catch (e) { document.getElementById("app").innerHTML = `<h1>Розыгрыш мотоцикла</h1><p class="sub">${esc(e.message)}</p>`; }
+}
+
+function render() {
+  const s = state, full = s.takenCount >= s.total;
+  const canBook = !s.draw && s.mine.length < s.maxPerUser;
+  let html = `<h1>🏍 Розыгрыш мотоцикла</h1>
+    <p class="sub">Выберите свободный номерок от 1 до ${s.total}. ${s.maxPerUser === 1 ? "Один номер на человека." : `До ${s.maxPerUser} номеров на человека.`}</p>`;
+
+  if (s.draw) {
+    html += `<div class="banner">Победитель — номер <b>№ ${s.draw.number}</b>${esc(s.isAdmin ? s.draw.name : shortName(s.draw.name))}
+             ${s.mine.includes(s.draw.number) ? "<div style='margin-top:6px;font-weight:700'>🎉 Это вы!</div>" : ""}</div>`;
+  }
+  if (s.mine.length) {
+    html += `<div class="mine-box">Ваш номер: <b>${s.mine.map(n => "№ " + n).join(", ")}</b><br>
+             <span style="color:var(--hint)">Он закреплён за вами, другие его занять не могут.</span></div>`;
+  }
+  html += `<div class="progress">Занято <b>${s.takenCount}</b> из ${s.total}
+           ${full ? "— все номера разобраны, ждём розыгрыш" : `— розыгрыш начнётся, когда займут все`}
+           <div class="bar"><i style="width:${s.takenCount / s.total * 100}%"></i></div></div>`;
+
+  html += `<div class="grid">`;
+  for (let n = 1; n <= s.total; n++) {
+    const t = s.taken[n];
+    let cls = "cell";
+    if (s.draw?.number === n) cls += " win";
+    else if (t?.mine) cls += " mine";
+    else if (t) cls += " taken";
+    if (selected === n) cls += " sel";
+    const title = t ? (t.mine ? "Ваш номер" : `Занят: ${t.name}`) : "Свободен";
+    html += `<button class="${cls}" data-n="${n}" title="${esc(title)}">${n}</button>`;
+  }
+  html += `</div><div class="legend"><span style="--c:var(--bg2)">свободен</span>
+           <span style="--c:rgba(127,127,127,.35)">занят</span><span style="--c:var(--mine)">ваш</span></div>`;
+
+  if (s.isAdmin) html += renderAdmin(s, full);
+  document.getElementById("app").innerHTML = html;
+
+  document.querySelectorAll(".cell").forEach(b => b.onclick = () => onCell(+b.dataset.n));
+  document.getElementById("openStage")?.addEventListener("click", openStage);
+  document.querySelectorAll("[data-release]").forEach(b => b.onclick = () => onRelease(+b.dataset.release));
+
+  updateMainButton(canBook);
+}
+
+function renderAdmin(s, full) {
+  let rows = "";
+  for (let n = 1; n <= s.total; n++) {
+    const t = s.taken[n]; if (!t) continue;
+    rows += `<tr><td>${n}</td><td>${esc(t.name)}${t.username ? ` <span style="color:var(--hint)">@${esc(t.username)}</span>` : ""}</td>
+             <td style="text-align:right">${s.draw ? "" : `<button class="x" data-release="${n}">освободить</button>`}</td></tr>`;
+  }
+  return `<div class="admin"><h2>Админ</h2>
+    <button class="btn" id="openStage" ${full || s.draw ? "" : "disabled"}>
+      ${s.draw ? "Показать розыгрыш ещё раз" : full ? "Открыть экран розыгрыша" : `Розыгрыш откроется при ${s.total}/${s.total}`}</button>
+    ${devUser ? `<div class="row"><button class="btn ghost" id="devFill">DEV: занять все, кроме 1</button>
+                 <button class="btn ghost" id="devFillAll">DEV: занять все</button></div>` : ""}
+    ${rows ? `<table>${rows}</table>` : `<p class="sub" style="margin:10px 0 0">Пока никто не записался.</p>`}</div>`;
+}
+
+const shortName = (n) => { const p = String(n).split(" "); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : n; };
+
+function onCell(n) {
+  if (!state || state.draw) return;
+  const t = state.taken[n];
+  if (t) { toast(t.mine ? "Это ваш номер" : "Этот номер уже занят"); return; }
+  if (state.mine.length >= state.maxPerUser) { toast("У вас уже есть номер"); return; }
+  selected = selected === n ? null : n;
+  tg?.HapticFeedback?.selectionChanged?.();
+  render();
+}
+
+function updateMainButton(canBook) {
+  const label = selected ? `Забронировать № ${selected}` : "Выберите номер";
+  if (tg?.MainButton && tg.initData) {
+    tg.MainButton.offClick(confirmBooking);
+    if (canBook) {
+      tg.MainButton.setText(label);
+      selected ? tg.MainButton.enable() : tg.MainButton.disable();
+      tg.MainButton.onClick(confirmBooking);
+      tg.MainButton.show();
+    } else tg.MainButton.hide();
+    return;
+  }
+  // вне Telegram — своя кнопка внизу
+  let bar = document.getElementById("bookBar");
+  if (!canBook) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "bookBar"; bar.className = "sticky";
+              bar.innerHTML = `<div class="inner"><button class="btn"></button></div>`; document.body.append(bar);
+              bar.querySelector("button").onclick = confirmBooking; }
+  const b = bar.querySelector("button"); b.textContent = label; b.disabled = !selected;
+}
+
+function confirmBooking() {
+  if (!selected || busy) return;
+  const n = selected;
+  const go = (ok) => ok && doBook(n);
+  const text = `Забронировать номер ${n}? Изменить его потом будет нельзя.`;
+  if (tg?.showConfirm && tg.initData) tg.showConfirm(text, go); else go(confirm(text));
+}
+
+async function doBook(n) {
+  busy = true; tg?.MainButton?.showProgress?.();
+  try { state = await api("book", { number: n }); selected = null; haptic("success"); toast(`Номер ${n} ваш!`); }
+  catch (e) { haptic("error"); toast(e.message); selected = null; await load(); }
+  finally { busy = false; tg?.MainButton?.hideProgress?.(); render(); }
+}
+
+async function onRelease(n) {
+  if (!confirm(`Освободить номер ${n}? Его снова сможет занять кто угодно.`)) return;
+  try { state = await api("release", { number: n }); render(); } catch (e) { toast(e.message); }
+}
+
+/* ---------- сцена розыгрыша ---------- */
+const stage = document.getElementById("stage"), reel = document.getElementById("reel"),
+      winnerEl = document.getElementById("winner"), spinBtn = document.getElementById("spinBtn");
+const ITEM = 90;
+
+function openStage() {
+  stage.classList.add("on");
+  tg?.MainButton?.hide(); document.getElementById("bookBar")?.remove();
+  document.getElementById("stageCount").textContent = `Участвуют ${state.takenCount} номеров из ${state.total}`;
+  reel.style.transition = "none"; reel.style.transform = `translateY(${ITEM}px)`;
+  reel.innerHTML = "<div>?</div>";
+  winnerEl.classList.remove("on"); winnerEl.innerHTML = "";
+  spinBtn.style.display = ""; spinBtn.disabled = false;
+  spinBtn.textContent = state.draw ? "Повторить показ" : "Крутить";
+}
+
+document.getElementById("stageClose").onclick = () => { if (!spinning) { stage.classList.remove("on"); render(); } };
+
+spinBtn.onclick = async () => {
+  if (spinning) return;
+  spinning = true; spinBtn.disabled = true;
+  try {
+    if (!state.draw) state = await api("draw");   // победителя выбирает сервер
+    await spin(state.draw);
+  } catch (e) { toast(e.message); spinBtn.disabled = false; }
+  spinning = false;
+};
+
+function spin(draw) {
+  return new Promise(resolve => {
+    const total = state.total, seq = [];
+    for (let i = 0; i < 70; i++) seq.push(1 + Math.floor(Math.random() * total));
+    seq.push(draw.number);
+    for (let i = 0; i < 2; i++) seq.push(1 + Math.floor(Math.random() * total));
+    reel.innerHTML = seq.map(n => `<div>${n}</div>`).join("");
+    reel.style.transition = "none";
+    reel.style.transform = `translateY(${ITEM}px)`;
+    reel.getBoundingClientRect();
+    const target = -(seq.length - 3) * ITEM + ITEM;   // номер победителя — в центральной рамке
+    reel.style.transition = "transform 8s cubic-bezier(.08,.6,.12,1)";
+    reel.style.transform = `translateY(${target}px)`;
+    let ticks = 0; const tick = setInterval(() => { if (ticks++ < 40) tg?.HapticFeedback?.impactOccurred?.("light"); }, 120);
+    reel.addEventListener("transitionend", () => {
+      clearInterval(tick);
+      haptic("success");
+      winnerEl.innerHTML = `<div class="num">Номер ${draw.number}</div><div class="name">${esc(draw.name)}</div>
+                            ${draw.username ? `<div class="uname">@${esc(draw.username)}</div>` : ""}`;
+      winnerEl.classList.add("on");
+      spinBtn.style.display = "none";
+      confetti();
+      resolve();
+    }, { once: true });
+  });
+}
+
+function confetti() {
+  const colors = ["#ffcf33", "#ff8a00", "#ff3d6e", "#2fbf71", "#3da5ff", "#fff"];
+  for (let i = 0; i < 140; i++) {
+    const c = document.createElement("i");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 2.5 + Math.random() * 2.5 + "s";
+    c.style.animationDelay = Math.random() * .8 + "s";
+    stage.append(c);
+    setTimeout(() => c.remove(), 6000);
+  }
+}
+
+load();
+setInterval(() => { if (!busy && !spinning && !stage.classList.contains("on")) load(); }, 15000);
+</script>
+</body>
+</html>
