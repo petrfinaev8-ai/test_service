@@ -235,7 +235,16 @@ function updateMainButton(canBook) {
 function confirmBooking() {
   if (!selected || busy) return;
   const n = selected;
-  const go = (ok) => ok && doBook(n);
+  // Перед бронью просим разрешение, чтобы бот мог прислать подтверждение и итоги.
+  // Если разрешение уже есть, Telegram сразу отвечает без окна; если клиент старый — бронируем по таймеру.
+  const go = (ok) => {
+    if (!ok) return;
+    if (!tg?.requestWriteAccess) return doBook(n);
+    let done = false;
+    const once = () => { if (!done) { done = true; doBook(n); } };
+    try { tg.requestWriteAccess(once); } catch { once(); }
+    setTimeout(once, 15000);
+  };
   const text = `Забронировать номер ${n}? Цена номерка — ${rub(PRICE)}. Изменить номер потом будет нельзя.`;
   if (tg?.showConfirm && tg.initData) tg.showConfirm(text, go); else go(confirm(text));
 }
